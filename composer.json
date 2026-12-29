@@ -2,7 +2,6 @@
     "name": "conciar/shopware",
     "description": "Products, stock, orders, shipping, coupons and gift cards between Shopware 6 and Conciar",
     "type": "shopware-platform-plugin",
-    "version": "0.0.0",
     "license": "MIT",
     "authors": [{ "name": "Conciar", "homepage": "https://conciar.com" }],
     "require": {
