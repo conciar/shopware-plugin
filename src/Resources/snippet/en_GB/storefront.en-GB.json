@@ -1,0 +1,9 @@
+{
+    "checkout": {
+        "conciar-unknown": "The code \"%code%\" does not exist.",
+        "conciar-coupon": "The code \"%code%\" can't be used for this order.",
+        "conciar-gift_card": "The gift card \"%code%\" can't be used: it is empty, expired or blocked.",
+        "conciar-unreachable": "Your code can't be checked right now. Try again in a moment.",
+        "conciar-changed": "Your coupon or gift card changed while you were ordering. Check the new total and order again."
+    }
+}

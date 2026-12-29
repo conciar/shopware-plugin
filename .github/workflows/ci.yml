@@ -1,0 +1,110 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The zip in a real Shopware: the oldest version the plugin says it supports, the newest 6.6 and
+  # the newest 6.7. "latest" moves along with Shopware's releases.
+  test:
+    name: Shopware ${{ matrix.shopware }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shopware: 6.6.5.1, image: 'dockware/dev:6.6.5.1' }
+          - { shopware: 6.6 latest, image: 'dockware/shopware:6.6-latest' }
+          - { shopware: 6.7 latest, image: 'dockware/shopware:6.7-latest' }
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: scripts/build.sh v0.0.0
+
+      - name: Install it and use it
+        run: tests/smoke.sh "${{ matrix.image }}"
+
+  # The one check that main and develop require. New work reaches main through develop; only a
+  # hotfix/... branch goes there directly.
+  ready:
+    name: Ready to merge
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tests passed
+        env:
+          RESULT: ${{ needs.test.result }}
+        run: test "$RESULT" = success
+
+      - name: Into main only from develop or hotfix/...
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        env:
+          HEAD: ${{ github.head_ref }}
+          FROM: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$FROM" = "$GITHUB_REPOSITORY" ] && [[ "$HEAD" = develop || "$HEAD" = hotfix/* ]]; then
+            exit 0
+          fi
+          echo "::error::Open this pull request against develop. Only develop and hotfix/... go into main."
+          exit 1
+
+  # Pushed to main and the tests pass → the next version (scripts/next-version.sh): a tag and a
+  # GitHub release with ConciarShopware.zip. The newest one is always at
+  # https://github.com/conciar/shopware-plugin/releases/latest/download/ConciarShopware.zip
+  # A commit message with [skip release] is tested only; it goes out with the next release.
+  release:
+    needs: ready
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip release]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the version tag and create the release
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # all commits and tags, to work out the next version
+
+      - name: Build the next version
+        id: version
+        run: |
+          tag="$(scripts/next-version.sh "$GITHUB_SHA")"
+          scripts/build.sh "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Version: $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          previous="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)"
+          {
+            echo "## Changes"
+            echo
+            git log --no-merges --format='- %s (%h)' "${previous:+$previous..}$GITHUB_SHA"
+          } > notes.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          gh release create "$TAG" dist/ConciarShopware.zip --title "$TAG" --notes-file notes.md --verify-tag \
+            || { git push origin ":refs/tags/$TAG"; exit 1; }
+

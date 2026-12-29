@@ -1,0 +1,16 @@
+{
+  "base": "/bundles/conciarshopware/administration/",
+  "entryPoints": {
+    "conciar-shopware": {
+      "css": [],
+      "dynamic": [],
+      "js": ["/bundles/conciarshopware/administration/js/conciar-shopware.js"],
+      "legacy": false,
+      "preload": []
+    }
+  },
+  "legacy": false,
+  "metadatas": {},
+  "version": ["7.1.0", 7, 1, 0],
+  "viteServer": null
+}

@@ -1,0 +1,9 @@
+{
+    "checkout": {
+        "conciar-unknown": "De code \"%code%\" bestaat niet.",
+        "conciar-coupon": "De code \"%code%\" geldt niet voor deze bestelling.",
+        "conciar-gift_card": "De cadeaubon \"%code%\" kan niet worden gebruikt: hij is leeg, verlopen of geblokkeerd.",
+        "conciar-unreachable": "Je code kan nu niet worden gecontroleerd. Probeer het zo nog eens.",
+        "conciar-changed": "Je kortingscode of cadeaubon is veranderd terwijl je bestelde. Bekijk het nieuwe totaal en bestel opnieuw."
+    }
+}

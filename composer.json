@@ -1,0 +1,26 @@
+{
+    "name": "conciar/shopware",
+    "description": "Products, stock, orders, shipping, coupons and gift cards between Shopware 6 and Conciar",
+    "type": "shopware-platform-plugin",
+    "version": "0.0.0",
+    "license": "MIT",
+    "authors": [{ "name": "Conciar", "homepage": "https://conciar.com" }],
+    "require": {
+        "php": ">=8.2",
+        "ext-fileinfo": "*",
+        "ext-sodium": "*",
+        "shopware/core": ">=6.6.5 <6.8"
+    },
+    "autoload": { "psr-4": { "Conciar\\Shopware\\": "src/" } },
+    "extra": {
+        "shopware-plugin-class": "Conciar\\Shopware\\ConciarShopware",
+        "label": { "en-GB": "Conciar", "de-DE": "Conciar", "nl-NL": "Conciar" },
+        "description": {
+            "en-GB": "Connects your shop to Conciar: products, stock, orders, customers, shipping, coupons and gift cards.",
+            "de-DE": "Verbindet Ihren Shop mit Conciar: Produkte, Bestand, Bestellungen, Kunden, Versand, Gutscheine und Geschenkkarten.",
+            "nl-NL": "Koppelt je winkel aan Conciar: producten, voorraad, bestellingen, klanten, verzending, kortingscodes en cadeaubonnen."
+        },
+        "manufacturerLink": { "en-GB": "https://conciar.com", "de-DE": "https://conciar.com", "nl-NL": "https://conciar.com" },
+        "supportLink": { "en-GB": "https://conciar.com", "de-DE": "https://conciar.com", "nl-NL": "https://conciar.com" }
+    }
+}

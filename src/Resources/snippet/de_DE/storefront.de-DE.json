@@ -1,0 +1,9 @@
+{
+    "checkout": {
+        "conciar-unknown": "Den Code „%code%“ gibt es nicht.",
+        "conciar-coupon": "Der Code „%code%“ gilt nicht für diese Bestellung.",
+        "conciar-gift_card": "Die Geschenkkarte „%code%“ kann nicht eingelöst werden: Sie ist leer, abgelaufen oder gesperrt.",
+        "conciar-unreachable": "Ihr Code kann gerade nicht geprüft werden. Versuchen Sie es gleich noch einmal.",
+        "conciar-changed": "Ihr Gutschein oder Ihre Geschenkkarte hat sich geändert, während Sie bestellt haben. Prüfen Sie die neue Summe und bestellen Sie erneut."
+    }
+}

@@ -1,0 +1,3 @@
+{
+  "main.js": { "file": "js/conciar-shopware.js", "name": "conciar-shopware", "src": "main.js", "isEntry": true }
+}
