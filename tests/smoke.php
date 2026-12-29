@@ -110,3 +110,71 @@ console('conciar:sync');
 same(['shipped', '["3STEST"]'], $db->query("SELECT s.technical_name, d.tracking_codes FROM order_delivery d JOIN state_machine_state s ON s.id = d.state_id WHERE d.order_id = UNHEX('{$order['id']}')")->fetch(PDO::FETCH_NUM), 'shipped in Conciar, shipped here with its tracking code');
 $now = $status();
 same([1, 0, [], null], [$now['orders']['sent'], $now['orders']['waiting'], $now['orders']['errors'], $now['problem']], 'nothing left to do');
+
+// ------------------------------------------------------------------ the shop owns the products
+
+// Orders nobody paid yet have already lowered the shop's stock when its products first go to Conciar.
+$tax = $id('SELECT HEX(id) FROM tax ORDER BY tax_rate DESC LIMIT 1');
+$channel = $id("SELECT HEX(id) FROM sales_channel WHERE type_id = UNHEX('8A243080F92E4C719546314B577CF82B') LIMIT 1");
+$price = [['currencyId' => 'b7d2554b0ce847cd82f3ac9bd1c0dfca', 'gross' => 10, 'net' => 8, 'linked' => false]];
+$create = static function (string $number, int $stock, bool $closeout, array $more = []) use ($admin, $tax, $channel, $price): string {
+    call('POST', '/api/product', ['id' => $new = bin2hex(random_bytes(16)), 'productNumber' => $number, 'name' => $number, 'stock' => $stock, 'isCloseout' => $closeout,
+        'taxId' => $tax, 'price' => $price, 'visibilities' => [['salesChannelId' => $channel, 'visibility' => 30]]] + $more, $admin);
+
+    return $new;
+};
+$group = bin2hex(random_bytes(16));
+$options = ['S' => bin2hex(random_bytes(16)), 'M' => bin2hex(random_bytes(16))];
+call('POST', '/api/property-group', ['id' => $group, 'name' => 'Size', 'options' => [['id' => $options['S'], 'name' => 'S'], ['id' => $options['M'], 'name' => 'M']]], $admin);
+$small = bin2hex(random_bytes(16));
+$plain = $create('TEST-PLAIN', 10, true);
+$last = $create('TEST-LAST', 1, true);
+$create('TEST-SHIRT', 0, true, [
+    'configuratorSettings' => [['optionId' => $options['S']], ['optionId' => $options['M']]],
+    'children' => [
+        ['id' => $small, 'productNumber' => 'TEST-SHIRT-S', 'stock' => 5, 'options' => [['id' => $options['S']]]],
+        ['productNumber' => 'TEST-SHIRT-M', 'stock' => 4, 'options' => [['id' => $options['M']]]],
+    ],
+]);
+$over = $create('TEST-OVER', 1, false); // may be oversold, and will be
+$free = $create('TEST-FREE', 0, false); // may be oversold, and nobody counts it
+
+$buy = static function (array $items) use ($add, $shop, $id): string {
+    foreach ($items as $product => $quantity) {
+        $add(['type' => 'product', 'id' => $product, 'referencedId' => $product, 'quantity' => $quantity]);
+    }
+    $order = call('POST', '/store-api/checkout/order', [], $shop)['id'];
+
+    return $id("SELECT HEX(id) FROM order_transaction WHERE order_id = UNHEX('$order') LIMIT 1");
+};
+$numbers = ['TEST-MUG', 'TEST-PLAIN', 'TEST-LAST', 'TEST-SHIRT-S', 'TEST-SHIRT-M', 'TEST-OVER', 'TEST-FREE'];
+$here = static fn () => array_map(static fn (string $n) => (int) $value("SELECT stock FROM product WHERE product_number = '$n'"), $numbers);
+$there = static function () use ($numbers, $value): array {
+    $conciar = json_decode(file_get_contents(sys_get_temp_dir() . '/conciar-test.json'), true);
+
+    return array_map(static function (string $n) use ($conciar, $value): ?int {
+        $link = $conciar['links'][strtolower((string) $value("SELECT HEX(id) FROM product WHERE product_number = '$n'"))] ?? 0;
+
+        return $conciar['stock']["product:$link"] ?? $conciar['stock']["variant:$link"] ?? null;
+    }, $numbers);
+};
+$unpaid = $buy([$mug => 1, $plain => 1, $last => 1, $small => 2, $over => 2, $free => 1]);
+same([5, 9, 0, 3, 4, -1, -1], $here(), 'an unpaid order lowers the stock');
+
+call('POST', '/api/_action/conciar/settings', ['owner' => 'shopware', 'orders' => true, 'vouchers' => true, 'channels' => [], 'category' => null, 'sales_channel_id' => null, 'shipping_method_id' => null], $admin);
+call('PATCH', "/api/product/$mug", ['stock' => 7], $admin); // by hand, and Conciar gets the product before it gets this
+console('conciar:sync --products');
+same([], $status()['products']['problems'], 'products to Conciar without problems');
+same([8, 10, 1, 5, 4, 1, null], $there(), 'Conciar first counts what the unpaid order holds as still there');
+same([7, 9, 0, 3, 4, 0, -1], $here(), 'and the shop keeps its own stock');
+
+call('PATCH', "/api/product/$plain", ['stock' => 12], $admin);
+call('PATCH', "/api/product/$free", ['stock' => 5], $admin);
+console('conciar:sync');
+same([8, 13, 1, 5, 4, 1, 6], $there(), 'stock changed by hand, also of a product Conciar starts counting then');
+same([7, 12, 0, 3, 4, 0, 5], $here(), 'stays as it was typed');
+
+call('POST', "/api/_action/order_transaction/$unpaid/state/paid", [], $admin);
+console('conciar:sync');
+same([7, 12, 0, 3, 4, -1, 5], $there(), 'Conciar takes the order off once, when it is paid');
+same([7, 12, 0, 3, 4, 0, 5], $here(), 'and the stock is the same in both');

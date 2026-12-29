@@ -38,6 +38,9 @@ Conciar counts. Shopware's stock is set to
 
     available in Conciar − taken by orders Conciar doesn't have yet + manual changes it doesn't have yet
 
+The first count Conciar gets from the shop therefore has the units in it that those orders took: they go
+off there when the order arrives.
+
 Orders are sent as a whole each time they change, so sending one twice does no harm. If Conciar can't be
 reached, the shop carries on with what it knows.
 

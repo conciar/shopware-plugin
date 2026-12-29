@@ -6,6 +6,7 @@ use Conciar\Shopware\Connection\Account;
 use Conciar\Shopware\Connection\Api;
 use Conciar\Shopware\Connection\ApiException;
 use Conciar\Shopware\Connection\State;
+use Conciar\Shopware\Stock\Stock;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
@@ -31,6 +32,7 @@ class Exporter
         private readonly State $state,
         private readonly Links $links,
         private readonly Images $images,
+        private readonly Stock $stock,
         private readonly LoggerInterface $logger,
         #[Autowire(service: 'product.repository')] private readonly EntityRepository $products,
     ) {
@@ -91,9 +93,11 @@ class Exporter
         $problems = [];
         $payload = [];
         $hashes = [];
+        // Read before the products: an order placed in between then gives a count that is too low, not too high.
+        $held = $this->stock->held();
         foreach ($this->load($ids) as $product) {
             try {
-                $data = $this->describe($product, $links[$product->getId()] ?? null);
+                $data = $this->describe($product, $links[$product->getId()] ?? null, $held);
             } catch (\RuntimeException $e) {
                 $problems[] = ['name' => (string) $product->getTranslation('name'), 'message' => $e->getMessage()];
 
@@ -171,7 +175,8 @@ class Exporter
         return $this->products->search($criteria, $context)->getEntities();
     }
 
-    private function describe(ProductEntity $product, ?array $link): array
+    /** @param array<string, int> $held see Stock::held() */
+    private function describe(ProductEntity $product, ?array $link, array $held): array
     {
         $name = trim(strip_tags((string) $product->getTranslation('name')));
         $translations = [];
@@ -205,7 +210,7 @@ class Exporter
 
         $children = $product->getChildren();
         if (!$children?->count()) {
-            return $data + $this->stock($product);
+            return $data + $this->stock($product, $held);
         }
 
         $data['variants'] = [];
@@ -222,7 +227,7 @@ class Exporter
                 ...$this->selling($child->getPrice()),
                 'active' => $child->getActive() ?? true, // null: like its product
                 'options' => $options,
-            ] + $this->stock($child, $product);
+            ] + $this->stock($child, $held, $product);
         }
         if (\count($data['variants']) > 500) {
             throw new \RuntimeException('It has more than 500 variants.');
@@ -232,12 +237,21 @@ class Exporter
         return $data;
     }
 
-    /** Stock is only a count where someone counts: 0 on a product that may be oversold means nothing. */
-    private function stock(ProductEntity $product, ?ProductEntity $parent = null): array
+    /**
+     * The count Conciar starts with. What orders took that it doesn't have yet is still in it: Conciar
+     * takes that off when it gets the order. Changes by hand it doesn't have yet are not: they follow.
+     *
+     * Stock is only a count where someone counts: 0 on a product that may be oversold means nothing.
+     *
+     * @param array<string, int> $held
+     */
+    private function stock(ProductEntity $product, array $held, ?ProductEntity $parent = null): array
     {
         $closeout = $product->getIsCloseout() ?? $parent?->getIsCloseout() ?? false;
 
-        return $closeout || $product->getStock() > 0 ? ['stock' => $product->getStock()] : [];
+        $stock = $product->getStock() + ($held[$product->getId()] ?? 0);
+
+        return $closeout || $stock > 0 ? ['stock' => $stock] : [];
     }
 
     /** The price a customer pays, in the currency of the Conciar business. */

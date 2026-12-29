@@ -22,6 +22,7 @@ class Corrections
     ) {
     }
 
+    /** @param int $quantity what Conciar starts with if it doesn't count this product yet: open orders not taken off */
     public function add(string $productId, int $delta, int $quantity): void
     {
         $this->db->insert('conciar_correction', [

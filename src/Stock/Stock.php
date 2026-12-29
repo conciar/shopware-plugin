@@ -81,12 +81,18 @@ class Stock
     /** @return array<string, int> units per product Conciar still counts as available but that are gone here */
     public function held(): array
     {
-        $held = $this->orders->held($this->account->settings()['orders'] && $this->account->has('orders'));
+        $held = $this->ordered();
         foreach ($this->corrections->pending() as $productId => $delta) {
             $held[$productId] = ($held[$productId] ?? 0) - $delta;
         }
 
         return $held;
+    }
+
+    /** @return array<string, int> units per product that orders took here and Conciar doesn't have yet */
+    public function ordered(): array
+    {
+        return $this->orders->held($this->account->settings()['orders'] && $this->account->has('orders'));
     }
 
     /**

@@ -23,6 +23,7 @@ class ProductSubscriber implements EventSubscriberInterface
         private readonly Account $account,
         private readonly Links $links,
         private readonly Corrections $corrections,
+        private readonly Stock $stock,
         private readonly Queue $queue,
         private readonly Connection $db,
     ) {
@@ -59,16 +60,20 @@ class ProductSubscriber implements EventSubscriberInterface
             [1 => ArrayParameterType::BINARY],
         );
         $event->addSuccess(function () use ($old, $new): void {
-            $noted = false;
+            $deltas = [];
             foreach ($old as $id => $stock) {
                 if ($delta = $new[$id] - (int) $stock) {
-                    $this->corrections->add($id, $delta, $new[$id]);
-                    $noted = true;
+                    $deltas[$id] = $delta;
                 }
             }
-            if ($noted) {
-                $this->queue->soon(Queue::CHANGES);
+            if ($deltas === []) {
+                return;
             }
+            $ordered = $this->stock->ordered();
+            foreach ($deltas as $id => $delta) {
+                $this->corrections->add($id, $delta, $new[$id] + ($ordered[$id] ?? 0));
+            }
+            $this->queue->soon(Queue::CHANGES);
         });
     }
 
